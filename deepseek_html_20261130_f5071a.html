@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ozon Game — ПВЗ</title>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://unpkg.com/qr-code-styling@1.5.0/lib/qr-code-styling.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; -webkit-tap-highlight-color:transparent; }
+body { background:#0b0f19; color:#fff; height:100vh; overflow:hidden; }
+.hidden { display:none !important; }
+
+/* ===== Анимации ===== */
+@keyframes fadeIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+@keyframes scaleIn { from { opacity:0; transform:scale(.9); } to { opacity:1; transform:scale(1); } }
+@keyframes shimmer { 0% { background-position:200% 0; } 100% { background-position:-200% 0; } }
+@keyframes spin { to { transform:rotate(360deg); } }
+@keyframes pop { 0% { transform:scale(0); } 60% { transform:scale(1.2); } 100% { transform:scale(1); } }
+
+/* ===== Авторизация ===== */
+#authScreen { position:fixed; inset:0; background:radial-gradient(circle at center,#0a1428,#000); display:flex; align-items:center; justify-content:center; padding:20px; z-index:999; }
+.auth-box { width:100%; max-width:420px; background:#111a2e; border:1px solid #1e2a3e; border-radius:24px; padding:32px; box-shadow:0 20px 60px rgba(0,0,0,.8); animation:scaleIn .4s; }
+.auth-title { font-size:34px; font-weight:900; text-align:center; margin-bottom:4px; background:linear-gradient(135deg,#005bff,#00c6ff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; letter-spacing:-1px; }
+.auth-sub { text-align:center; color:#667799; font-size:13px; margin-bottom:24px; }
+.auth-tabs { display:flex; gap:6px; background:#0f1626; padding:4px; border-radius:12px; margin-bottom:20px; border:1px solid #1e2a3e; }
+.auth-tabs button { flex:1; padding:10px; background:transparent; border:none; color:#667799; font-weight:700; cursor:pointer; border-radius:10px; font-size:13px; transition:.2s; }
+.auth-tabs button.active { background:linear-gradient(135deg,#005bff,#00c6ff); color:#fff; }
+.role-choice { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+.role-card { padding:16px 10px; background:#0f1626; border:2px solid #1e2a3e; border-radius:14px; text-align:center; cursor:pointer; transition:.2s; }
+.role-card.active { border-color:#00c6ff; background:rgba(0,198,255,.1); box-shadow:0 0 20px rgba(0,198,255,.2); }
+.role-card .icon { font-size:32px; margin-bottom:6px; }
+.role-card .label { font-size:12px; font-weight:700; color:#aab; }
+.role-card.active .label { color:#00c6ff; }
+.field { margin-bottom:14px; }
+.field label { display:block; font-size:12px; color:#667799; margin-bottom:6px; font-weight:600; }
+.field input { width:100%; background:#0f1626; border:1px solid #1e2a3e; border-radius:12px; padding:13px; color:#fff; font-size:15px; outline:none; transition:.2s; }
+.field input:focus { border-color:#00c6ff; box-shadow:0 0 0 3px rgba(0,198,255,.1); }
+.btn { padding:14px 20px; border:none; border-radius:12px; font-weight:800; cursor:pointer; font-size:15px; transition:.2s; }
+.btn:active { transform:scale(.97); }
+.btn-primary { background:linear-gradient(135deg,#005bff,#00c6ff); color:#fff; }
+.btn-green { background:linear-gradient(135deg,#4ade80,#22c55e); color:#000; }
+.btn-red { background:linear-gradient(135deg,#ef4444,#dc2626); color:#fff; }
+.btn-gray { background:#1e2a3e; color:#fff; border:1px solid #2a3a5a; }
+.btn-gold { background:linear-gradient(135deg,#fbbf24,#f59e0b); color:#000; }
+.err { color:#f87171; font-size:13px; text-align:center; margin-top:10px; min-height:18px; }
+
+/* ===== Основное ===== */
+#app { display:flex; flex-direction:column; height:100vh; }
+.topbar { background:#0a0e17; border-bottom:1px solid #1e2a3e; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; }
+.brand { font-size:20px; font-weight:900; display:flex; align-items:center; gap:10px; letter-spacing:-.5px; }
+.brand-icon { width:40px; height:40px; border-radius:12px; background:linear-gradient(135deg,#005bff,#00c6ff); display:flex; align-items:center; justify-content:center; font-size:22px; color:#fff; font-weight:900; box-shadow:0 4px 16px rgba(0,198,255,.3); }
+.topbar-right { display:flex; align-items:center; gap:10px; }
+.user-badge { font-size:12px; padding:6px 14px; border-radius:20px; font-weight:700; }
+.user-badge.buyer { color:#00c6ff; background:rgba(0,198,255,.1); border:1px solid rgba(0,198,255,.2); }
+.user-badge.pvz { color:#fbbf24; background:rgba(251,191,36,.1); border:1px solid rgba(251,191,36,.2); }
+.logout { width:38px; height:38px; border-radius:12px; background:#0f1626; border:1px solid #1e2a3e; color:#f87171; cursor:pointer; font-size:16px; transition:.2s; }
+.logout:active { background:#1a2436; }
+
+.tabs { display:flex; background:#0a0e17; border-bottom:1px solid #1e2a3e; overflow-x:auto; scrollbar-width:none; padding:0 8px; }
+.tabs::-webkit-scrollbar { display:none; }
+.tab { padding:14px 18px; font-size:13px; font-weight:700; color:#667799; cursor:pointer; white-space:nowrap; border-bottom:2px solid transparent; transition:.2s; }
+.tab.active { color:#00c6ff; border-bottom-color:#00c6ff; }
+.content { flex:1; overflow-y:auto; padding:20px; padding-bottom:80px; }
+
+/* ===== Каталог ===== */
+.products { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:16px; }
+.product { background:linear-gradient(145deg,#111a2e,#0d1424); border:1px solid #1e2a3e; border-radius:18px; padding:16px; display:flex; flex-direction:column; transition:.3s; overflow:hidden; animation:fadeIn .4s ease; }
+.product:hover { border-color:#00c6ff; transform:translateY(-4px); box-shadow:0 12px 30px rgba(0,198,255,.15); }
+.prod-img { width:100%; height:160px; border-radius:14px; object-fit:cover; margin-bottom:12px; background:#0f1626; display:flex; align-items:center; justify-content:center; font-size:60px; overflow:hidden; }
+.prod-img img { width:100%; height:100%; object-fit:cover; }
+.prod-name { font-size:15px; font-weight:800; margin-bottom:4px; }
+.prod-desc { font-size:12px; color:#667799; margin-bottom:10px; flex:1; min-height:16px; }
+.prod-price { font-size:22px; font-weight:900; color:#00c6ff; margin-bottom:4px; }
+.prod-stock { font-size:11px; color:#667799; margin-bottom:12px; }
+.prod-btn { width:100%; padding:12px; border:none; border-radius:12px; background:linear-gradient(135deg,#005bff,#00c6ff); color:#fff; font-weight:800; cursor:pointer; font-size:13px; transition:.2s; box-shadow:0 4px 12px rgba(0,91,255,.2); }
+.prod-btn:active { transform:scale(.97); }
+.prod-btn:disabled { background:#333; color:#666; cursor:default; box-shadow:none; }
+
+/* ===== Корзина ===== */
+.cart-item { display:flex; gap:14px; padding:14px; background:#111a2e; border:1px solid #1e2a3e; border-radius:14px; margin-bottom:10px; align-items:center; animation:fadeIn .3s; }
+.cart-item .prod-img { width:70px; height:70px; margin:0; font-size:30px; border-radius:10px; }
+.cart-info { flex:1; }
+.cart-name { font-weight:800; font-size:14px; }
+.cart-price { font-size:13px; color:#00c6ff; font-weight:700; margin-top:2px; }
+.qty-ctrl { display:flex; align-items:center; gap:8px; }
+.qty-btn { width:32px; height:32px; border-radius:10px; background:#0f1626; border:1px solid #1e2a3e; color:#fff; cursor:pointer; font-size:16px; transition:.2s; }
+.qty-btn:active { background:#1a2436; }
+.qty-num { min-width:24px; text-align:center; font-weight:800; color:#00c6ff; }
+.cart-total { padding:20px; background:#111a2e; border:1px solid #1e2a3e; border-radius:14px; margin-top:16px; text-align:right; }
+.cart-total .label { color:#667799; font-size:13px; }
+.cart-total .sum { font-size:32px; font-weight:900; background:linear-gradient(135deg,#005bff,#00c6ff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; margin:4px 0 16px; }
+
+/* ===== Оформление ===== */
+.order-success { text-align:center; padding:40px 20px; animation:fadeIn .5s; }
+.success-icon { width:110px; height:110px; border-radius:50%; background:linear-gradient(135deg,#4ade80,#22c55e); display:flex; align-items:center; justify-content:center; font-size:56px; color:#000; margin:0 auto 20px; animation:pop .5s; box-shadow:0 0 50px rgba(74,222,128,.4); }
+.order-code { font-size:44px; font-weight:900; letter-spacing:10px; color:#00c6ff; background:#111a2e; border:2px dashed #00c6ff; border-radius:16px; padding:20px; margin:20px auto; max-width:340px; font-family:monospace; }
+.order-qr { background:#fff; padding:16px; border-radius:16px; display:inline-block; margin:16px 0; }
+
+/* ===== PVZ ===== */
+.search-box { display:flex; gap:10px; margin-bottom:20px; }
+.search-box input { flex:1; background:#0f1626; border:1px solid #1e2a3e; border-radius:14px; padding:16px; color:#fff; font-size:18px; font-weight:700; letter-spacing:3px; text-align:center; outline:none; font-family:monospace; }
+.search-box input:focus { border-color:#00c6ff; box-shadow:0 0 0 3px rgba(0,198,255,.1); }
+.search-box .btn { padding:16px 24px; }
+
+.scanner-box { background:#111a2e; border:1px solid #1e2a3e; border-radius:18px; padding:20px; margin-bottom:20px; text-align:center; }
+.scanner-box video { width:100%; max-width:400px; border-radius:14px; margin:12px 0; }
+
+.orders-list { display:flex; flex-direction:column; gap:12px; }
+.order-card { background:#111a2e; border:1px solid #1e2a3e; border-radius:16px; padding:18px; animation:fadeIn .3s; }
+.order-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:8px; }
+.order-num { font-size:18px; font-weight:900; letter-spacing:2px; color:#00c6ff; font-family:monospace; }
+.order-status { padding:5px 14px; border-radius:20px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; }
+.status-pending { background:rgba(251,191,36,.15); color:#fbbf24; border:1px solid rgba(251,191,36,.3); }
+.status-delivered { background:rgba(74,222,128,.15); color:#4ade80; border:1px solid rgba(74,222,128,.3); }
+.status-returned { background:rgba(248,113,113,.15); color:#f87171; border:1px solid rgba(248,113,113,.3); }
+.order-items { font-size:13px; color:#aab; margin-bottom:10px; line-height:1.6; }
+.order-total { font-size:20px; font-weight:900; color:#00c6ff; margin-bottom:14px; }
+.order-actions { display:flex; gap:8px; }
+.order-actions .btn { flex:1; padding:12px; font-size:13px; }
+
+/* ===== ФОРМА ===== */
+.add-prod-form { background:#111a2e; border:1px solid #1e2a3e; border-radius:18px; padding:24px; margin-bottom:20px; animation:fadeIn .3s; }
+.add-prod-form h3 { margin-bottom:18px; font-size:17px; font-weight:800; color:#00c6ff; }
+.form-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
+.photo-upload { display:flex; align-items:center; gap:14px; padding:14px; background:#0f1626; border:2px dashed #2a3a5a; border-radius:14px; cursor:pointer; transition:.2s; margin-bottom:14px; }
+.photo-upload:hover { border-color:#00c6ff; }
+.photo-preview { width:80px; height:80px; border-radius:12px; background:#1a2436; display:flex; align-items:center; justify-content:center; font-size:32px; overflow:hidden; flex-shrink:0; }
+.photo-preview img { width:100%; height:100%; object-fit:cover; }
+.photo-label { flex:1; font-size:13px; color:#667799; }
+.photo-label b { color:#00c6ff; display:block; margin-bottom:2px; }
+
+/* ===== TOAST ===== */
+.toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); padding:14px 24px; border-radius:14px; font-weight:700; z-index:9999; box-shadow:0 10px 30px rgba(0,0,0,.5); font-size:14px; animation:scaleIn .3s; }
+.toast.ok { background:#14532d; color:#4ade80; border:1px solid #4ade80; }
+.toast.err { background:#7f1d1d; color:#f87171; border:1px solid #f87171; }
+
+/* ===== СПИННЕР ===== */
+.spinner { width:40px; height:40px; border:4px solid #1e2a3e; border-top-color:#00c6ff; border-radius:50%; animation:spin .8s linear infinite; margin:20px auto; }
+
+@media (max-width: 640px) {
+  .form-row { grid-template-columns:1fr; }
+  .products { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
+  .order-code { font-size:32px; letter-spacing:6px; padding:16px; }
+}
+</style>
+</head>
+<body>
+
+<!-- АВТОРИЗАЦИЯ -->
+<div id="authScreen">
+  <div class="auth-box">
+    <div class="auth-title">OZON Game</div>
+    <div class="auth-sub">Маркетплейс будущего</div>
+    
+    <div class="role-choice">
+      <div class="role-card active" id="roleBuyer" onclick="pickRole('buyer')">
+        <div class="icon">🛒</div>
+        <div class="label">Покупатель</div>
+      </div>
+      <div class="role-card" id="rolePvz" onclick="pickRole('pvz')">
+        <div class="icon">📦</div>
+        <div class="label">ПВЗ</div>
+      </div>
+    </div>
+
+    <div class="auth-tabs">
+      <button id="loginTab" class="active" onclick="switchAuth('login')">Вход</button>
+      <button id="regTab" onclick="switchAuth('reg')">Регистрация</button>
+    </div>
+    
+    <div class="field">
+      <label>Логин (@username)</label>
+      <input id="inUser" placeholder="username" autocomplete="username">
+    </div>
+    <div class="field" id="nameField" style="display:none">
+      <label>Имя</label>
+      <input id="inName" placeholder="Ваше имя">
+    </div>
+    <div class="field">
+      <label>Пароль</label>
+      <input id="inPass" type="password" placeholder="password">
+    </div>
+    
+    <button class="btn btn-primary" style="width:100%" onclick="doAuth()" id="authBtn">Войти</button>
+    <div class="err" id="authErr"></div>
+  </div>
+</div>
+
+<!-- ОСНОВНОЕ ПРИЛОЖЕНИЕ -->
+<div id="app" class="hidden">
+  <div class="topbar">
+    <div class="brand"><div class="brand-icon">O</div>OZON Game</div>
+    <div class="topbar-right">
+      <div class="user-badge" id="roleBadge">...</div>
+      <button class="logout" onclick="logout()">🚪</button>
+    </div>
+  </div>
+
+  <div class="tabs" id="tabsBar"></div>
+  <div class="content" id="content"></div>
+</div>
+
+<!-- МОДАЛКА СКАНЕРА -->
+<div class="modal-overlay" id="scannerModal" style="position:fixed;inset:0;background:rgba(0,0,0,.95);display:none;align-items:center;justify-content:center;z-index:1000;padding:20px;">
+  <div style="width:100%;max-width:500px;background:#111a2e;border:1px solid #1e2a3e;border-radius:24px;padding:24px;text-align:center;">
+    <h3 style="margin-bottom:16px;font-size:18px;font-weight:800;">📷 Сканируйте QR-код</h3>
+    <div id="qrReader" style="width:100%;border-radius:14px;overflow:hidden;"></div>
+    <button class="btn btn-gray" style="width:100%;margin-top:16px;" onclick="stopScanner()">Закрыть</button>
+  </div>
+</div>
+
+<script>
+/* ============ FIREBASE ============ */
+const firebaseConfig = {
+  apiKey: "AIzaSyDMGa_XtDd-_8Aw7GcfNBeeQJ3XlO_ZRRk",
+  authDomain: "bakery-pay.firebaseapp.com",
+  databaseURL: "https://bakery-pay-default-rtdb.firebaseio.com",
+  projectId: "bakery-pay",
+  storageBucket: "bakery-pay.firebasestorage.app",
+  messagingSenderId: "21431929221",
+  appId: "1:21431929221:web:e92b3a684b8f339857dcec"
+};
+let db = null;
+try { firebase.initializeApp(firebaseConfig); db = firebase.database(); } catch(e) { console.error(e); }
+
+let me = null, role = 'buyer', authMode = 'login';
+let currentTab = '', cart = [], allProducts = [], allOrders = [];
+let html5QrCode = null;
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg, type){
+  const t = document.createElement('div');
+  t.className = 'toast ' + (type || 'ok');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+/* ============ РОЛИ ============ */
+function pickRole(r){
+  role = r;
+  $('roleBuyer').classList.toggle('active', r==='buyer');
+  $('rolePvz').classList.toggle('active', r==='pvz');
+}
+function switchAuth(mode){
+  authMode = mode;
+  $('loginTab').classList.toggle('active', mode==='login');
+  $('regTab').classList.toggle('active', mode==='reg');
+  $('nameField').style.display = mode==='reg' ? 'block' : 'none';
+  $('authBtn').textContent = mode==='reg' ? 'Создать аккаунт' : 'Войти';
+  $('authErr').textContent = '';
+}
+
+/* ============ АВТОРИЗАЦИЯ ============ */
+async function doAuth(){
+  const username = $('inUser').value.trim().toLowerCase().replace(/[^a-z0-9_]/g,'');
+  const pass = $('inPass').value;
+  const err = $('authErr');
+  if (username.length < 3) return err.textContent = 'Логин минимум 3 символа';
+  if (pass.length < 3) return err.textContent = 'Пароль минимум 3 символа';
+  if (!db) return err.textContent = 'Нет базы';
+  $('authBtn').disabled = true; $('authBtn').textContent = '...';
+  try {
+    const snap = await db.ref('pvs_users').orderByChild('username').equalTo(username).once('value');
+    const data = snap.val();
+    if (authMode === 'login') {
+      if (!data) throw new Error('Пользователь не найден');
+      const id = Object.keys(data)[0];
+      const u = data[id];
+      if (u.pass !== pass) throw new Error('Неверный пароль');
+      me = { id, ...u }; role = u.role;
+    } else {
+      if (data) throw new Error('Логин занят');
+      const name = $('inName').value.trim() || username;
+      const id = 'u_' + Date.now();
+      const newUser = { username, name, pass, role, createdAt: Date.now() };
+      await db.ref('pvs_users/' + id).set(newUser);
+      me = { id, ...newUser };
+    }
+    localStorage.setItem('pvs_me', JSON.stringify(me));
+    startApp();
+  } catch(e) {
+    err.textContent = e.message;
+    $('authBtn').disabled = false;
+    $('authBtn').textContent = authMode==='reg' ? 'Создать аккаунт' : 'Войти';
+  }
+}
+function logout(){
+  localStorage.removeItem('pvs_me');
+  location.reload();
+}
+
+/* ============ СТАРТ ============ */
+function startApp(){
+  $('authScreen').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  const badge = $('roleBadge');
+  if (role === 'buyer') { badge.className = 'user-badge buyer'; badge.textContent = '🛒 Покупатель'; }
+  else { badge.className = 'user-badge pvz'; badge.textContent = '📦 ПВЗ'; }
+  loadProducts(); loadOrders(); renderTabs(); switchTab(role === 'buyer' ? 'catalog' : 'pvz');
+}
+
+/* ============ ТАБЫ ============ */
+function renderTabs(){
+  const tabs = $('tabsBar');
+  if (role === 'buyer') {
+    tabs.innerHTML = `
+      <div class="tab" data-tab="catalog" onclick="switchTab('catalog')">🛍️ Каталог</div>
+      <div class="tab" data-tab="cart" onclick="switchTab('cart')">🛒 Корзина (<span id="cartCount">0</span>)</div>
+      <div class="tab" data-tab="myorders" onclick="switchTab('myorders')">📋 Мои заказы</div>`;
+  } else {
+    tabs.innerHTML = `
+      <div class="tab" data-tab="pvz" onclick="switchTab('pvz')">📦 Выдача</div>
+      <div class="tab" data-tab="add" onclick="switchTab('add')">➕ Товары</div>
+      <div class="tab" data-tab="allorders" onclick="switchTab('allorders')">📋 Все заказы</div>`;
+  }
+  updateCartCount();
+}
+function switchTab(tab){
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  if (tab === 'catalog') renderCatalog();
+  else if (tab === 'cart') renderCart();
+  else if (tab === 'myorders') renderMyOrders();
+  else if (tab === 'pvz') renderPVZ();
+  else if (tab === 'add') renderAdd();
+  else if (tab === 'allorders') renderAllOrders();
+}
+
+/* ============ ТОВАРЫ ============ */
+function loadProducts(){
+  db.ref('pvs_products').on('value', snap => {
+    const data = snap.val() || {};
+    allProducts = Object.entries(data).map(([id, p]) => ({ id, ...p }));
+  });
+}
+function loadOrders(){
+  db.ref('pvs_orders').on('value', snap => {
+    const data = snap.val() || {};
+    allOrders = Object.entries(data).map(([id, o]) => ({ id, ...o })).sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
+  });
+}
+
+/* ============ КАТАЛОГ ============ */
+function renderCatalog(){
+  const el = $('content');
+  if (!allProducts.length) {
+    el.innerHTML = '<div style="text-align:center;padding:60px;color:#667799;font-size:16px;">Товаров пока нет. Зайдите с аккаунта ПВЗ, чтобы добавить.</div>';
+    return;
+  }
+  el.innerHTML = '<div class="products">' + allProducts.map(p => `
+    <div class="product">
+      <div class="prod-img">${p.photo ? `<img src="${esc(p.photo)}">` : esc(p.emoji || '📦')}</div>
+      <div class="prod-name">${esc(p.name)}</div>
+      <div class="prod-desc">${esc(p.desc || '')}</div>
+      <div class="prod-price">${p.price} ₽</div>
+      <div class="prod-stock">Осталось: ${p.stock} шт.</div>
+      <button class="prod-btn" onclick="addToCart('${p.id}')" ${p.stock <= 0 ? 'disabled' : ''}>
+        ${p.stock > 0 ? 'В корзину' : 'Нет в наличии'}
+      </button>
+    </div>
+  `).join('') + '</div>';
+}
+
+function addToCart(id){
+  const p = allProducts.find(x => x.id === id);
+  if (!p || p.stock <= 0) return;
+  const item = cart.find(x => x.id === id);
+  if (item) { if (item.qty >= p.stock) return toast('Больше нет', 'err'); item.qty++; }
+  else cart.push({ id, name: p.name, price: p.price, qty: 1, emoji: p.emoji, photo: p.photo });
+  updateCartCount(); toast('Добавлено в корзину', 'ok');
+}
+function updateCartCount(){
+  const c = cart.reduce((s, i) => s + i.qty, 0);
+  const el = $('cartCount'); if (el) el.textContent = c;
+}
+
+/* ============ КОРЗИНА ============ */
+function renderCart(){
+  const el = $('content');
+  if (!cart.length) {
+    el.innerHTML = '<div style="text-align:center;padding:60px;color:#667799;font-size:16px;">Корзина пуста</div>';
+    return;
+  }
+  const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  el.innerHTML = cart.map(i => `
+    <div class="cart-item">
+      <div class="prod-img">${i.photo ? `<img src="${esc(i.photo)}" style="width:100%;height:100%;object-fit:cover;border-radius:10px">` : esc(i.emoji || '📦')}</div>
+      <div class="cart-info">
+        <div class="cart-name">${esc(i.name)}</div>
+        <div class="cart-price">${i.price} ₽ × ${i.qty} = ${i.price * i.qty} ₽</div>
+      </div>
+      <div class="qty-ctrl">
+        <button class="qty-btn" onclick="changeQty('${i.id}', -1)">−</button>
+        <span class="qty-num">${i.qty}</span>
+        <button class="qty-btn" onclick="changeQty('${i.id}', 1)">+</button>
+      </div>
+    </div>
+  `).join('') + `
+    <div class="cart-total">
+      <div class="label">Итого:</div>
+      <div class="sum">${total} ₽</div>
+      <button class="btn btn-green" style="width:100%" onclick="checkout()">Оплатить</button>
+    </div>`;
+}
+function changeQty(id, delta){
+  const item = cart.find(x => x.id === id);
+  if (!item) return;
+  const p = allProducts.find(x => x.id === id);
+  if (delta > 0 && p && item.qty >= p.stock) return toast('Больше нет', 'err');
+  item.qty += delta;
+  if (item.qty <= 0) cart = cart.filter(x => x.id !== id);
+  updateCartCount(); renderCart();
+}
+
+/* ============ ОФОРМЛЕНИЕ ============ */
+async function checkout(){
+  if (!cart.length) return;
+  const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const code = Math.random().toString().slice(2, 8);
+  const orderId = 'ord_' + Date.now();
+  const order = {
+    buyerId: me.id, buyerName: me.name || me.username,
+    items: cart.map(i => ({ name: i.name, price: i.price, qty: i.qty })),
+    total, code, status: 'pending', createdAt: Date.now()
+  };
+  try {
+    await db.ref('pvs_orders/' + orderId).set(order);
+    for (const item of cart) {
+      const p = allProducts.find(x => x.id === item.id);
+      if (p) await db.ref('pvs_products/' + item.id + '/stock').set(Math.max(0, p.stock - item.qty));
+    }
+    cart = []; updateCartCount();
+    showOrderCode(code, orderId, total);
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+function showOrderCode(code, orderId, total){
+  const el = $('content');
+  el.innerHTML = `
+    <div class="order-success">
+      <div class="success-icon">✓</div>
+      <h2 style="font-size:24px;font-weight:900;margin-bottom:8px;">Заказ оформлен!</h2>
+      <p style="color:#667799;margin-bottom:20px;">Покажите этот код в ПВЗ</p>
+      <div class="order-code">${code}</div>
+      <div id="qrBox" class="order-qr"></div>
+      <p style="color:#00c6ff;font-weight:800;font-size:20px;margin-top:20px;">Сумма: ${total} ₽</p>
+      <button class="btn btn-gray" style="margin-top:24px;" onclick="switchTab('catalog')">Вернуться в каталог</button>
+    </div>`;
+  try {
+    const qr = new QRCodeStyling({
+      width: 220, height: 220, type: 'svg', data: code, margin: 0,
+      dotsOptions: { color: '#000', type: 'rounded' },
+      cornersSquareOptions: { type: 'extra-rounded', color: '#000' },
+      backgroundOptions: { color: '#fff' }
+    });
+    qr.append($('qrBox'));
+  } catch(e){}
+}
+
+/* ============ МОИ ЗАКАЗЫ ============ */
+function renderMyOrders(){
+  const el = $('content');
+  const my = allOrders.filter(o => o.buyerId === me.id);
+  if (!my.length) { el.innerHTML = '<div style="text-align:center;padding:60px;color:#667799;">Заказов нет</div>'; return; }
+  el.innerHTML = my.map(o => `
+    <div class="order-card" style="margin-bottom:12px;">
+      <div class="order-head">
+        <div class="order-num">Код: ${o.code}</div>
+        <div class="order-status status-${o.status}">${
+          o.status === 'pending' ? 'Ожидает' : o.status === 'delivered' ? 'Получен' : 'Возврат'
+        }</div>
+      </div>
+      <div class="order-items">${o.items.map(i => `${i.name} × ${i.qty}`).join(', ')}</div>
+      <div class="order-total">${o.total} ₽</div>
+    </div>
+  `).join('');
+}
+
+/* ============ ПВЗ ВЫДАЧА + СКАНЕР ============ */
+function renderPVZ(){
+  const el = $('content');
+  el.innerHTML = `
+    <div style="display:flex;gap:10px;margin-bottom:20px;">
+      <input id="searchCode" placeholder="Введите код вручную" maxlength="6" style="flex:1;background:#0f1626;border:1px solid #1e2a3e;border-radius:14px;padding:16px;color:#fff;font-size:18px;font-weight:700;letter-spacing:3px;text-align:center;outline:none;font-family:monospace;" oninput="searchByCode(this.value)">
+      <button class="btn btn-gold" onclick="openScanner()" style="padding:16px 20px;">📷 Скан</button>
+    </div>
+    <div id="pvzResult"></div>
+  `;
+}
+
+async function searchByCode(code){
+  code = String(code).trim();
+  if (code.length < 6) return;
+  const result = $('pvzResult');
+  result.innerHTML = '<div class="spinner"></div>';
+  await new Promise(r => setTimeout(r, 400));
+  const order = allOrders.find(o => o.code === code);
+  if (!order) {
+    result.innerHTML = '<div style="text-align:center;padding:40px;color:#f87171;font-size:16px;">❌ Заказ не найден</div>';
+    return;
+  }
+  result.innerHTML = `
+    <div class="order-card">
+      <div class="order-head">
+        <div class="order-num">Заказ ${order.code}</div>
+        <div class="order-status status-${order.status}">${
+          order.status === 'pending' ? 'Ожидает' : order.status === 'delivered' ? 'Выдан' : 'Возврат'
+        }</div>
+      </div>
+      <div style="margin:12px 0;padding:12px;background:#0f1626;border-radius:10px;border:1px solid #1e2a3e;">
+        <div style="font-size:12px;color:#667799;margin-bottom:4px;">Покупатель:</div>
+        <div style="font-weight:700;">${esc(order.buyerName)}</div>
+      </div>
+      <div class="order-items">${order.items.map(i => `• ${i.name} × ${i.qty} — ${i.price * i.qty} ₽`).join('<br>')}</div>
+      <div class="order-total">${order.total} ₽</div>
+      ${order.status === 'pending' ? `
+        <div class="order-actions">
+          <button class="btn btn-green" onclick="deliverOrder('${order.id}')">✅ Выдать</button>
+          <button class="btn btn-red" onclick="returnOrder('${order.id}')">↩️ Возврат</button>
+        </div>` : '<div style="text-align:center;color:#667799;padding:12px;">Обработан</div>'}
+    </div>`;
+}
+
+async function deliverOrder(orderId){
+  try {
+    await db.ref('pvs_orders/' + orderId + '/status').set('delivered');
+    toast('Заказ выдан!', 'ok');
+    setTimeout(() => { if ($('searchCode')) $('searchCode').value = ''; $('pvzResult').innerHTML = ''; }, 1000);
+  } catch(e) { toast('Ошибка', 'err'); }
+}
+async function returnOrder(orderId){
+  const order = allOrders.find(o => o.id === orderId);
+  if (!order) return;
+  try {
+    await db.ref('pvs_orders/' + orderId + '/status').set('returned');
+    for (const item of order.items) {
+      const p = allProducts.find(x => x.name === item.name);
+      if (p) await db.ref('pvs_products/' + p.id + '/stock').set((p.stock || 0) + item.qty);
+    }
+    toast('Возврат оформлен', 'ok');
+    setTimeout(() => { if ($('searchCode')) $('searchCode').value = ''; $('pvzResult').innerHTML = ''; }, 1000);
+  } catch(e) { toast('Ошибка', 'err'); }
+}
+
+/* ============ СКАНЕР QR ============ */
+function openScanner(){
+  $('scannerModal').style.display = 'flex';
+  $('qrReader').innerHTML = '<div style="color:#00c6ff;padding:20px;text-align:center;">Инициализация камеры...</div>';
+  
+  if (html5QrCode) {
+    html5QrCode.clear();
+  }
+  
+  html5QrCode = new Html5Qrcode("qrReader");
+  
+  // Настройки: просто берём камеру сзади (environment), если нет — любую
+  const config = { 
+    fps: 10, 
+    qrbox: { width: 250, height: 250 },
+    aspectRatio: 1.0
+  };
+  
+  // Пробуем запустить через facingMode
+  html5QrCode.start(
+    { facingMode: "environment" }, 
+    config, 
+    (decodedText) => {
+      // Успех
+      stopScanner();
+      $('searchCode').value = decodedText;
+      searchByCode(decodedText);
+      toast('QR распознан: ' + decodedText, 'ok');
+    },
+    (errorMessage) => {
+      // Игнорируем ошибки сканирования (когда просто не видит код)
+    }
+  ).catch(err => {
+    console.error('Ошибка запуска камеры:', err);
+    // Вторая попытка: если не удалось с environment, пробуем просто первую доступную камеру
+    Html5Qrcode.getCameras().then(devices => {
+      if (devices && devices.length > 0) {
+        const cameraId = devices[0].id;
+        html5QrCode.start(cameraId, config, (decodedText) => {
+          stopScanner();
+          $('searchCode').value = decodedText;
+          searchByCode(decodedText);
+          toast('QR распознан: ' + decodedText, 'ok');
+        }).catch(e => {
+          $('qrReader').innerHTML = '<div style="color:#f87171;padding:20px;text-align:center;">Не удалось запустить камеру.<br><small>' + e + '</small></div>';
+        });
+      } else {
+        $('qrReader').innerHTML = '<div style="color:#f87171;padding:20px;text-align:center;">Камера не найдена на этом устройстве.</div>';
+      }
+    }).catch(e => {
+      $('qrReader').innerHTML = '<div style="color:#f87171;padding:20px;text-align:center;">Нет доступа к камере.<br><small>' + e + '</small></div>';
+    });
+  });
+}
+function stopScanner(){
+  if (html5QrCode) {
+    html5QrCode.stop().then(() => {
+      html5QrCode.clear();
+      html5QrCode = null;
+    }).catch(() => {});
+  }
+  $('scannerModal').style.display = 'none';
+}
+
+/* ============ ДОБАВЛЕНИЕ ТОВАРА ============ */
+let newPhotoData = '';
+
+function renderAdd(){
+  const el = $('content');
+  el.innerHTML = `
+    <div class="add-prod-form">
+      <h3>➕ Добавить товар</h3>
+      
+      <div class="photo-upload" onclick="document.getElementById('photoInput').click()">
+        <div class="photo-preview" id="photoPreview">📷</div>
+        <div class="photo-label">
+          <b>Загрузить фото</b>
+          Нажмите, чтобы выбрать из галереи
+        </div>
+        <input type="file" id="photoInput" accept="image/*" style="display:none" onchange="handlePhoto(this)">
+      </div>
+      
+      <div class="form-row">
+        <div class="field"><label>Название</label><input id="npName" placeholder="iPhone 15"></div>
+        <div class="field"><label>Цена (₽)</label><input id="npPrice" type="number" placeholder="50000"></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label>Остаток</label><input id="npStock" type="number" placeholder="10" value="10"></div>
+        <div class="field"><label>Эмодзи (если без фото)</label><input id="npEmoji" placeholder="📱" value="📦" maxlength="4"></div>
+      </div>
+      <div class="field"><label>Описание</label><input id="npDesc" placeholder="Краткое описание"></div>
+      <button class="btn btn-green" style="width:100%;margin-top:8px;" onclick="addProduct()">Добавить в каталог</button>
+    </div>
+    
+    <h3 style="margin-top:20px;margin-bottom:12px;font-size:16px;font-weight:800;">📦 Все товары (${allProducts.length})</h3>
+    <div id="prodManage"></div>
+  `;
+  newPhotoData = '';
+  renderProdManage();
+}
+
+function handlePhoto(input){
+  const file = input.files[0];
+  if (!file) return;
+  if (file.size > 500000) return toast('Файл слишком большой (макс 500KB)', 'err');
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    newPhotoData = e.target.result;
+    $('photoPreview').innerHTML = `<img src="${newPhotoData}">`;
+  };
+  reader.readAsDataURL(file);
+}
+
+function renderProdManage(){
+  const el = $('prodManage');
+  if (!allProducts.length) { el.innerHTML = '<div style="text-align:center;padding:30px;color:#667799;">Нет товаров</div>'; return; }
+  el.innerHTML = allProducts.map(p => `
+    <div class="cart-item">
+      <div class="prod-img" style="font-size:30px;">${p.photo ? `<img src="${esc(p.photo)}" style="width:100%;height:100%;object-fit:cover;border-radius:10px">` : esc(p.emoji || '📦')}</div>
+      <div class="cart-info">
+        <div class="cart-name">${esc(p.name)}</div>
+        <div style="font-size:12px;color:#667799;">${p.price} ₽ · Остаток: ${p.stock}</div>
+      </div>
+      <button class="qty-btn" style="background:#7f1d1d;border-color:#dc2626;width:auto;padding:0 14px;height:36px;" onclick="deleteProduct('${p.id}')">🗑️</button>
+    </div>
+  `).join('');
+}
+
+async function addProduct(){
+  const name = $('npName').value.trim();
+  const price = parseInt($('npPrice').value);
+  const stock = parseInt($('npStock').value);
+  const emoji = $('npEmoji').value.trim() || '📦';
+  const desc = $('npDesc').value.trim();
+  if (!name || !price || !stock) return toast('Заполните поля', 'err');
+  try {
+    const id = 'p_' + Date.now();
+    await db.ref('pvs_products/' + id).set({
+      name, price, stock, emoji, desc,
+      photo: newPhotoData || '',
+      createdAt: Date.now()
+    });
+    toast('Товар добавлен!', 'ok');
+    newPhotoData = '';
+    setTimeout(() => switchTab('add'), 300);
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+
+async function deleteProduct(id){
+  if (!confirm('Удалить?')) return;
+  try {
+    await db.ref('pvs_products/' + id).remove();
+    toast('Удалён', 'ok');
+    setTimeout(() => switchTab('add'), 300);
+  } catch(e) { toast('Ошибка', 'err'); }
+}
+
+/* ============ ВСЕ ЗАКАЗЫ ============ */
+function renderAllOrders(){
+  const el = $('content');
+  if (!allOrders.length) { el.innerHTML = '<div style="text-align:center;padding:60px;color:#667799;">Заказов нет</div>'; return; }
+  el.innerHTML = allOrders.map(o => `
+    <div class="order-card" style="margin-bottom:12px;">
+      <div class="order-head">
+        <div class="order-num">${o.code}</div>
+        <div class="order-status status-${o.status}">${
+          o.status === 'pending' ? 'Ожидает' : o.status === 'delivered' ? 'Выдан' : 'Возврат'
+        }</div>
+      </div>
+      <div style="font-size:13px;color:#667799;margin-bottom:6px;">Покупатель: <b style="color:#fff">${esc(o.buyerName)}</b></div>
+      <div class="order-items">${o.items.map(i => `${i.name} × ${i.qty}`).join(', ')}</div>
+      <div class="order-total">${o.total} ₽</div>
+      ${o.status === 'pending' ? `
+        <div class="order-actions">
+          <button class="btn btn-green" onclick="deliverOrder('${o.id}')">✅ Выдать</button>
+          <button class="btn btn-red" onclick="returnOrder('${o.id}')">↩️ Возврат</button>
+        </div>` : ''}
+    </div>
+  `).join('');
+}
+
+/* ============ BOOT ============ */
+document.addEventListener('DOMContentLoaded', () => {
+  switchAuth('login');
+  try {
+    const saved = localStorage.getItem('pvs_me');
+    if (saved) {
+      const u = JSON.parse(saved);
+      if (u && u.id) {
+        me = u; role = u.role;
+        if (db) {
+          db.ref('pvs_users/' + me.id).once('value').then(snap => {
+            if (snap.exists()) startApp();
+            else localStorage.removeItem('pvs_me');
+          }).catch(() => {});
+        }
+      }
+    }
+  } catch(e){}
+});
+</script>
+</body>
+</html>
